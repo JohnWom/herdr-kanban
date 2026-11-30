@@ -238,7 +238,7 @@ const STR = {
     filterAllTip: "Showing every agent. Click to choose a space or a machine.",
     filterCurrentTip: "Showing the space you are in: {name}. It follows the active space. Click to change.",
     filterOnlyTip: "Showing only {name}. Click to change.",
-    detailOn: "Hide the tab panel", detailOff: "Show the tab panel", agentLabel: "Agent",
+    detailOn: "Hide the tab panel", detailOff: "Show the tab panel", closePanel: "Close the tab panel", agentLabel: "Agent",
     placeTip: "Where the tab panel shows", place_off: "Off", place_right: "Right", place_left: "Left", place_bottom: "Bottom",
     maximize: "Maximize the panel: hide the board", restore: "Restore the board", menuMaximize: "Open maximized",
     tabNumber: "Tab {n}", noTab: "No tab open: click a card",
@@ -306,7 +306,7 @@ const STR = {
     filterAllTip: "Mostrando todos os agentes. Clique para escolher um espaço ou uma máquina.",
     filterCurrentTip: "Mostrando o espaço em que você está: {name}. Segue o espaço ativo. Clique para mudar.",
     filterOnlyTip: "Mostrando só {name}. Clique para mudar.",
-    detailOn: "Ocultar o painel da aba", detailOff: "Mostrar o painel da aba", agentLabel: "Agente",
+    detailOn: "Ocultar o painel da aba", detailOff: "Mostrar o painel da aba", closePanel: "Fechar o painel da aba", agentLabel: "Agente",
     placeTip: "Onde o painel da aba aparece", place_off: "Desligado", place_right: "Direita", place_left: "Esquerda", place_bottom: "Embaixo",
     maximize: "Maximizar o painel: ocultar o quadro", restore: "Restaurar o quadro", menuMaximize: "Abrir maximizado",
     tabNumber: "Aba {n}", noTab: "Nenhuma aba aberta: clique num cartão",
@@ -836,6 +836,9 @@ export default class Kanban extends View {
   }
 
   showDetail() { return this.detailHidden() ? run("layout.show", { id: "detail" }) : null; }
+
+  /** Hides the tab panel, restoring the board first when the panel is maximized. */
+  closeDetail() { this.setPlace("off"); }
 
   /** kanban.next / kanban.prev: selects the card after (1) or before (-1) the selected one, round the end. The bar
    *  computes the order itself, so it holds while the board is hidden. */
@@ -1855,7 +1858,7 @@ export default class Kanban extends View {
         const next = hovered ? a.address : this.hoverCard === a.address ? null : this.hoverCard;
         if (next !== this.hoverCard) { this.hoverCard = next; cx.notify(); }
       })
-      .on_click(() => this.select(a))
+      .on_click((_e, cx) => { cx.stop_propagation(); this.select(a); })
       .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.openCardMenu(a); })
       .child(h_flex().gap(7).items_center()
         .child(this.glyph(a, t, true).size(20).rounded(6))
@@ -1931,7 +1934,7 @@ export default class Kanban extends View {
       .border_1().border_color(selected ? t.accent : hot ? tint(color, "99") : machine ? tint(remoteColor(t), "88") : t.border)
       .when(selected || hot, (e) => e.shadow_md())
       .hover((s) => s.bg(t.raised))
-      .on_click(() => this.select(a))
+      .on_click((_e, cx) => { cx.stop_propagation(); this.select(a); })
       .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.openCardMenu(a); })
       .when(a.status === "working", (e) => e.child(
         div().h(2).w_full().rounded(1).bg(color).loop("opacity", { from: 0.2, to: 1, period: 1400 })))
@@ -1978,7 +1981,7 @@ export default class Kanban extends View {
       .border_1().border_color(selected ? t.accent : c.machine ? tint(remoteColor(t), "88") : t.border)
       .when(selected, (e) => e.shadow_md())
       .hover((st) => st.bg(t.raised))
-      .on_click(() => this.select(c))
+      .on_click((_e, cx) => { cx.stop_propagation(); this.select(c); })
       .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.openCardMenu(c); });
     const name = (size) => div().flex_1().min_w(0).truncate().text_size(size).font_bold().text_color(t.foreground).child(c.name);
     if (summary) {
@@ -2424,9 +2427,11 @@ export default class Kanban extends View {
     const max = this.maximized();
     const toggle = iconButton(t, "kb-head-max", max ? "minimize" : "maximize", () => this.toggleMaximize(),
       { active: max, size: 26, glyph: 14, tooltip: this.s(max ? "restore" : "maximize") });
+    const close = iconButton(t, "kb-head-close", "close", () => this.closeDetail(),
+      { size: 26, glyph: 13, tooltip: this.s("closePanel") });
     const row = h_flex().id("kb-head").size_full().min_w(0).pl(14).pr(5).gap(8).items_center().bg(t.chrome).border_b(1).border_color(t.border);
     if (!space || !id) {
-      return row.child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.dim).child(this.s("noTab"))).child(toggle);
+      return row.child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.dim).child(this.s("noTab"))).child(toggle).child(close);
     }
     // agents() has the name the cards use; a tab with no agent has only its spaces() entry.
     const raw = String(agents().find((a) => a.tab === id)?.tab_name ?? tab?.name ?? "").trim();
@@ -2446,7 +2451,8 @@ export default class Kanban extends View {
       .child(space.machine ? machineChip(t, "kb-head-machine", space.machine)
         : div().flex_none().text_size(12).text_color(t.dim).child(this.s("thisComputer")))
       .child(div().flex_1())
-      .child(toggle);
+      .child(toggle)
+      .child(close);
   }
 
   /** The value in the width control. With a width set, it is a button that sets Auto again. */
@@ -2540,6 +2546,7 @@ export default class Kanban extends View {
     // A right click that no card or column head takes (empty board, lanes, a hidden column) opens the columns menu.
     return v_flex().id("kanban").size_full().min_h(0).min_w(0).text_color(t.foreground).text_size(13)
       .on_mouse_down("right", () => this.openColumns())
+      .on_click((_e, cx) => { cx.stop_propagation(); this.closeDetail(); })
       .on_size_change((size, cx) => {
         const w = Math.round(size.width);
         if (w !== this.boardW) { this.boardW = w; cx.notify(); }

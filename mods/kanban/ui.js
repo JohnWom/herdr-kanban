@@ -157,7 +157,7 @@ export function button(t, id, label, onClick, { primary = false, symbol, tooltip
     .on_mouse_down("left", stop)
     .when(!disabled, (e) => e
       .cursor_pointer().hover((s) => s.bg(primary ? tint(t.accent, "40") : t.hover))
-      .on_click((_e, cx) => onClick(cx)))
+      .on_click((_e, cx) => { cx.stop_propagation(); onClick(cx); }))
     .when(Boolean(symbol), (e) => e.child(svg(icon(symbol)).size(14).flex_none()))
     .when(!bare, (e) => e.child(div().truncate().child(label)));
 }
